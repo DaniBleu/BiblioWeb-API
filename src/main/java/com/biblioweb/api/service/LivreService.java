@@ -3,8 +3,9 @@ package com.biblioweb.api.service;
 
 // Importation du modèle Livre
 import com.biblioweb.api.model.Livre;
-
 import com.biblioweb.api.model.StatistiquesLivres;
+import com.biblioweb.api.model.LivreRequest;
+import com.biblioweb.api.exception.RessourceIntrouvableException;
 
 // Permet à Spring de reconnaître cette classe comme un service
 import org.springframework.stereotype.Service;
@@ -14,10 +15,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicLong;
 
 // Indique à Spring que cette classe appartient à la couche métier (Service)
 @Service
 public class LivreService {
+
+    private final AtomicLong compteur = new AtomicLong(13);
 
     // Stockage temporaire des livres en mémoire.
     // ArrayList permet de créer une liste modifiable.
@@ -137,5 +141,58 @@ public class LivreService {
                 (int) compterEmpruntes(),
                 calculerAnneeMoyenne()
         );
+    }
+
+    public Livre creer(LivreRequest requete) {
+        String categorie = requete.categorie() == null || requete.categorie().isBlank()
+                ? "Non classé" : requete.categorie();
+        Livre livre = new Livre(
+                compteur.incrementAndGet(),
+                requete.titre(),
+                requete.auteur(),
+                categorie,
+                requete.annee(),
+                requete.disponible()
+        );
+        livres.add(livre);
+        return livre;
+    }
+
+    public Livre modifier(Long id, LivreRequest requete) {
+        Livre existant = trouverParId(id)
+                .orElseThrow(() -> new RessourceIntrouvableException("Livre", id));
+        String categorie = requete.categorie() == null || requete.categorie().isBlank()
+                ? existant.categorie() : requete.categorie();
+        Livre misAJour = new Livre(
+                id,
+                requete.titre(),
+                requete.auteur(),
+                categorie,
+                requete.annee(),
+                requete.disponible()
+        );
+        livres.set(livres.indexOf(existant), misAJour);
+        return misAJour;
+    }
+
+    public void supprimer(Long id) {
+        Livre existant = trouverParId(id)
+                .orElseThrow(() -> new RessourceIntrouvableException("Livre", id));
+        livres.remove(existant);
+    }
+
+    public Livre marquerIndisponible(Long id) {
+        Livre existant = trouverParId(id)
+                .orElseThrow(() -> new RessourceIntrouvableException("Livre", id));
+        Livre misAJour = new Livre(
+                existant.id(),
+                existant.titre(),
+                existant.auteur(),
+                existant.categorie(),
+                existant.annee(),
+                false
+        );
+        livres.set(livres.indexOf(existant), misAJour);
+        return misAJour;
     }
 }

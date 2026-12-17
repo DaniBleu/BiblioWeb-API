@@ -3,18 +3,20 @@ package com.biblioweb.api.controller;
 
 // Importation du modèle Livre
 import com.biblioweb.api.model.Livre;
-
 import com.biblioweb.api.model.StatistiquesLivres;
-
-// Importation du service qui contient la logique métier
+import com.biblioweb.api.model.LivreRequest;
+import com.biblioweb.api.exception.RessourceIntrouvableException;
 import com.biblioweb.api.service.LivreService;
-
-// Permet de construire et gérer les réponses HTTP
 import org.springframework.http.ResponseEntity;
-
-// Importation des annotations Spring pour gérer les requêtes HTTP
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+import jakarta.validation.Valid;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
+import java.net.URI;
 import java.util.List;
 
 // Autorise les requêtes provenant de ton frontend
@@ -24,9 +26,7 @@ import java.util.List;
 // Indique à Spring que cette classe est un contrôleur REST.
 // Les objets retournés seront automatiquement convertis en JSON.
 @RestController
-
-// Définit le chemin commun à toutes les routes de ce contrôleur.
-// Toutes les URL commenceront par /api/livres.
+@Tag(name = "Livres", description = "Gestion du catalogue de livres")
 @RequestMapping("/api/livres")
 public class LivreController {
 
@@ -67,28 +67,42 @@ public class LivreController {
 
     // ResponseEntity permet de contrôler la réponse HTTP :
     // le contenu retourné et le statut HTTP.
-    public ResponseEntity<Livre> detail(
-
-        // Récupère l'identifiant présent dans le chemin de l'URL.
-        // Exemple : pour /api/livres/5, id vaut 5.
-        @PathVariable Long id
-
-    ) {
-
-        // Demande au service de rechercher le livre correspondant à l'ID.
+    public Livre detail(@PathVariable Long id) {
         return service.trouverParId(id)
-
-                // Si le livre existe, retourne une réponse HTTP 200 OK
-                // contenant le livre trouvé.
-                .map(ResponseEntity::ok)
-
-                // Si aucun livre ne correspond à l'ID,
-                // retourne une réponse HTTP 404 Not Found sans contenu.
-                .orElse(ResponseEntity.notFound().build());
+                .orElseThrow(() -> new RessourceIntrouvableException("Livre", id));
     }
 
     @GetMapping("/statistiques")
     public StatistiquesLivres statistiques() {
         return service.obtenirStatistiques();
+    }
+
+    @PostMapping
+    @Operation(summary = "Créer un livre")
+    @ApiResponse(responseCode = "201", description = "Livre créé")
+    @ApiResponse(responseCode = "400", description = "Données invalides")
+    public ResponseEntity<Livre> creer(@Valid @RequestBody LivreRequest requete) {
+        Livre cree = service.creer(requete);
+        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
+                .path("/{id}")
+                .buildAndExpand(cree.id())
+                .toUri();
+        return ResponseEntity.created(location).body(cree);
+    }
+
+    @PutMapping("/{id}")
+    @Operation(summary = "Modifier entièrement un livre")
+    public Livre modifier(
+            @PathVariable Long id,
+            @Valid @RequestBody LivreRequest requete
+    ) {
+        return service.modifier(id, requete);
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Supprimer un livre")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void supprimer(@PathVariable Long id) {
+        service.supprimer(id);
     }
 }
