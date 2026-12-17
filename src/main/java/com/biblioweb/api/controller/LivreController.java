@@ -19,10 +19,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import java.net.URI;
 import java.util.List;
 
-// Autorise les requêtes provenant de ton frontend
-// exécuté à cette adresse avec Live Server.
-@CrossOrigin(origins = "http://127.0.0.1:5500")
-
 // Indique à Spring que cette classe est un contrôleur REST.
 // Les objets retournés seront automatiquement convertis en JSON.
 @RestController
