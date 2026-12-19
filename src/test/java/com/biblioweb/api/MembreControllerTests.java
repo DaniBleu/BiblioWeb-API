@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -19,6 +20,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static com.biblioweb.api.JwtTestSupport.authentifier;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -27,9 +29,12 @@ class MembreControllerTests {
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private JwtEncoder jwtEncoder;
+
     @Test
     void shouldCreateUpdateAndDeleteMember() throws Exception {
-        MvcResult creation = mockMvc.perform(post("/api/membres")
+        MvcResult creation = mockMvc.perform(authentifier(post("/api/membres"), jwtEncoder, "ADMIN")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -46,7 +51,7 @@ class MembreControllerTests {
         assertNotNull(location);
         String membreUri = URI.create(location).getPath();
 
-        mockMvc.perform(put(membreUri)
+        mockMvc.perform(authentifier(put(membreUri), jwtEncoder, "ADMIN")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -58,17 +63,17 @@ class MembreControllerTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nom").value("Alice Modifiee"));
 
-        mockMvc.perform(delete(membreUri))
+        mockMvc.perform(authentifier(delete(membreUri), jwtEncoder, "ADMIN"))
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
 
-        mockMvc.perform(get(membreUri))
+        mockMvc.perform(authentifier(get(membreUri), jwtEncoder, "ADMIN"))
                 .andExpect(status().isNotFound());
     }
 
     @Test
     void shouldListAllInvalidMemberFieldsInProblemDetail() throws Exception {
-        MvcResult result = mockMvc.perform(post("/api/membres")
+        MvcResult result = mockMvc.perform(authentifier(post("/api/membres"), jwtEncoder, "ADMIN")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -89,14 +94,14 @@ class MembreControllerTests {
 
     @Test
     void shouldReturnNotFoundForUnknownMember() throws Exception {
-        mockMvc.perform(get("/api/membres/9999"))
+        mockMvc.perform(authentifier(get("/api/membres/9999"), jwtEncoder, "ADMIN"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Membre introuvable : 9999"));
     }
 
     @Test
     void shouldSearchMembersByPartialNameWithoutCaseSensitivity() throws Exception {
-        mockMvc.perform(get("/api/membres").param("nom", "MARIE"))
+        mockMvc.perform(authentifier(get("/api/membres"), jwtEncoder, "ADMIN").param("nom", "MARIE"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].nom").value("Marie Martin"));
     }

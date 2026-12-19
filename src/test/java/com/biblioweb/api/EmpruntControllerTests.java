@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -19,6 +20,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static com.biblioweb.api.JwtTestSupport.authentifier;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -28,9 +30,12 @@ class EmpruntControllerTests {
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private JwtEncoder jwtEncoder;
+
     @Test
     void shouldCreateBorrowAndMakeBookUnavailable() throws Exception {
-        MvcResult result = mockMvc.perform(post("/api/emprunts")
+        MvcResult result = mockMvc.perform(authentifier(post("/api/emprunts"), jwtEncoder, "MEMBRE")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -50,7 +55,7 @@ class EmpruntControllerTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.disponible").value(false));
 
-        mockMvc.perform(post("/api/emprunts")
+        mockMvc.perform(authentifier(post("/api/emprunts"), jwtEncoder, "MEMBRE")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -61,12 +66,12 @@ class EmpruntControllerTests {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Le livre 4 est déjà emprunté"));
 
-        mockMvc.perform(get("/api/emprunts"))
+        mockMvc.perform(authentifier(get("/api/emprunts"), jwtEncoder, "MEMBRE"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].livreId", hasItem(4)));
 
         String empruntUri = result.getResponse().getHeader("Location");
-        mockMvc.perform(put(empruntUri + "/retour"))
+        mockMvc.perform(authentifier(put(empruntUri + "/retour"), jwtEncoder, "MEMBRE"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.dateRetour").value(LocalDate.now().toString()));
 
@@ -74,13 +79,13 @@ class EmpruntControllerTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.disponible").value(true));
 
-        mockMvc.perform(put(empruntUri + "/retour"))
+        mockMvc.perform(authentifier(put(empruntUri + "/retour"), jwtEncoder, "MEMBRE"))
                 .andExpect(status().isConflict());
     }
 
     @Test
     void shouldReturnNotFoundForUnknownBookOrMember() throws Exception {
-        mockMvc.perform(post("/api/emprunts")
+        mockMvc.perform(authentifier(post("/api/emprunts"), jwtEncoder, "MEMBRE")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -91,7 +96,7 @@ class EmpruntControllerTests {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Livre introuvable : 9999"));
 
-        mockMvc.perform(post("/api/emprunts")
+        mockMvc.perform(authentifier(post("/api/emprunts"), jwtEncoder, "MEMBRE")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -106,7 +111,7 @@ class EmpruntControllerTests {
     @Test
     void shouldEnforceTheThreeActiveBorrowLimit() throws Exception {
         for (long livreId : new long[]{1, 3, 5}) {
-            mockMvc.perform(post("/api/emprunts")
+            mockMvc.perform(authentifier(post("/api/emprunts"), jwtEncoder, "MEMBRE")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
                                     {
@@ -117,7 +122,7 @@ class EmpruntControllerTests {
                     .andExpect(status().isCreated());
         }
 
-        mockMvc.perform(post("/api/emprunts")
+        mockMvc.perform(authentifier(post("/api/emprunts"), jwtEncoder, "MEMBRE")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -131,7 +136,7 @@ class EmpruntControllerTests {
 
     @Test
     void shouldRejectMissingIdentifiers() throws Exception {
-        MvcResult result = mockMvc.perform(post("/api/emprunts")
+        MvcResult result = mockMvc.perform(authentifier(post("/api/emprunts"), jwtEncoder, "MEMBRE")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
