@@ -11,10 +11,12 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import java.time.LocalDate;
 
+import static org.hamcrest.Matchers.hasItem;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -61,7 +63,19 @@ class EmpruntControllerTests {
 
         mockMvc.perform(get("/api/emprunts"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].livreId").value(4));
+                .andExpect(jsonPath("$[*].livreId", hasItem(4)));
+
+        String empruntUri = result.getResponse().getHeader("Location");
+        mockMvc.perform(put(empruntUri + "/retour"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dateRetour").value(LocalDate.now().toString()));
+
+        mockMvc.perform(get("/api/livres/4"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.disponible").value(true));
+
+        mockMvc.perform(put(empruntUri + "/retour"))
+                .andExpect(status().isConflict());
     }
 
     @Test
@@ -87,6 +101,32 @@ class EmpruntControllerTests {
                                 """))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Membre introuvable : 9999"));
+    }
+
+    @Test
+    void shouldEnforceTheThreeActiveBorrowLimit() throws Exception {
+        for (long livreId : new long[]{1, 3, 5}) {
+            mockMvc.perform(post("/api/emprunts")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "livreId": %d,
+                                      "membreId": 3
+                                    }
+                                    """.formatted(livreId)))
+                    .andExpect(status().isCreated());
+        }
+
+        mockMvc.perform(post("/api/emprunts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "livreId": 6,
+                                  "membreId": 3
+                                }
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Le membre 3 a atteint la limite de 3 emprunts actifs"));
     }
 
     @Test

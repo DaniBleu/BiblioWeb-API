@@ -1,8 +1,7 @@
 package com.biblioweb.api.controller;
 
-import com.biblioweb.api.model.Membre;
 import com.biblioweb.api.model.MembreRequest;
-import com.biblioweb.api.exception.RessourceIntrouvableException;
+import com.biblioweb.api.model.MembreResponse;
 import com.biblioweb.api.service.MembreService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -30,25 +29,24 @@ public class MembreController {
     @GetMapping
     @Operation(summary = "Lister les membres")
     @ApiResponse(responseCode = "200", description = "Liste des membres")
-    public List<Membre> lister() {
-        return service.trouverTous();
+    public List<MembreResponse> lister(@RequestParam(required = false) String nom) {
+        return service.trouverTous(nom);
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Consulter un membre")
     @ApiResponse(responseCode = "200", description = "Membre trouvé")
     @ApiResponse(responseCode = "404", description = "Membre introuvable")
-    public Membre detail(@PathVariable Long id) {
-        return service.trouverParId(id)
-                .orElseThrow(() -> new RessourceIntrouvableException("Membre", id));
+    public MembreResponse detail(@PathVariable Long id) {
+        return service.trouverParId(id);
     }
 
     @PostMapping
     @Operation(summary = "Créer un membre")
     @ApiResponse(responseCode = "201", description = "Membre créé")
     @ApiResponse(responseCode = "400", description = "Données invalides")
-    public ResponseEntity<Membre> creer(@Valid @RequestBody MembreRequest requete) {
-        Membre cree = service.creer(requete);
+    public ResponseEntity<MembreResponse> creer(@Valid @RequestBody MembreRequest requete) {
+        MembreResponse cree = service.creer(requete);
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
                 .buildAndExpand(cree.id())
@@ -61,7 +59,7 @@ public class MembreController {
     @ApiResponse(responseCode = "200", description = "Membre modifié")
     @ApiResponse(responseCode = "400", description = "Données invalides")
     @ApiResponse(responseCode = "404", description = "Membre introuvable")
-    public Membre modifier(
+    public MembreResponse modifier(
             @PathVariable Long id,
             @Valid @RequestBody MembreRequest requete
     ) {

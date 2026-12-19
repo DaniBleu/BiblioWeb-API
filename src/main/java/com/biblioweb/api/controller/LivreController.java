@@ -2,10 +2,10 @@
 package com.biblioweb.api.controller;
 
 // Importation du modèle Livre
-import com.biblioweb.api.model.Livre;
+import com.biblioweb.api.model.LivreResponse;
+import com.biblioweb.api.model.PageResponse;
 import com.biblioweb.api.model.StatistiquesLivres;
 import com.biblioweb.api.model.LivreRequest;
-import com.biblioweb.api.exception.RessourceIntrouvableException;
 import com.biblioweb.api.service.LivreService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
@@ -40,21 +40,17 @@ public class LivreController {
     @GetMapping
 
     // Retourne une liste de livres au format JSON.
-    public List<Livre> lister(
-
-        // Récupère le paramètre facultatif "titre" dans l'URL.
-        // Exemple : /api/livres?titre=Python
-        @RequestParam(required = false) String titre,
-
-        // Récupère le paramètre facultatif "disponible".
-        // Exemple : /api/livres?disponible=true
-        // Boolean accepte true, false ou null si le paramètre est absent.
-        @RequestParam(required = false) Boolean disponible
-
+    public PageResponse<LivreResponse> lister(
+            @RequestParam(required = false) String recherche,
+            @RequestParam(required = false) String titre,
+            @RequestParam(required = false) String categorie,
+            @RequestParam(required = false) Boolean disponible,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "4") int size,
+            @RequestParam(defaultValue = "titre") String sort,
+            @RequestParam(required = false) List<Long> ids
     ) {
-        // Transmet les critères au service.
-        // Le contrôleur ne réalise pas lui-même le filtrage.
-        return service.filtrer(titre, disponible);
+        return service.paginer(recherche, titre, categorie, disponible, page, size, sort, ids);
     }
 
     // Associe cette méthode aux requêtes GET sur /api/livres/{id}.
@@ -63,9 +59,8 @@ public class LivreController {
 
     // ResponseEntity permet de contrôler la réponse HTTP :
     // le contenu retourné et le statut HTTP.
-    public Livre detail(@PathVariable Long id) {
-        return service.trouverParId(id)
-                .orElseThrow(() -> new RessourceIntrouvableException("Livre", id));
+    public LivreResponse detail(@PathVariable Long id) {
+        return service.trouverParId(id);
     }
 
     @GetMapping("/statistiques")
@@ -77,8 +72,8 @@ public class LivreController {
     @Operation(summary = "Créer un livre")
     @ApiResponse(responseCode = "201", description = "Livre créé")
     @ApiResponse(responseCode = "400", description = "Données invalides")
-    public ResponseEntity<Livre> creer(@Valid @RequestBody LivreRequest requete) {
-        Livre cree = service.creer(requete);
+    public ResponseEntity<LivreResponse> creer(@Valid @RequestBody LivreRequest requete) {
+        LivreResponse cree = service.creer(requete);
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
                 .buildAndExpand(cree.id())
@@ -88,7 +83,7 @@ public class LivreController {
 
     @PutMapping("/{id}")
     @Operation(summary = "Modifier entièrement un livre")
-    public Livre modifier(
+    public LivreResponse modifier(
             @PathVariable Long id,
             @Valid @RequestBody LivreRequest requete
     ) {

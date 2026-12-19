@@ -4,50 +4,72 @@ import com.biblioweb.api.exception.ConflitMetierException;
 import com.biblioweb.api.exception.RessourceIntrouvableException;
 import com.biblioweb.api.model.Emprunt;
 import com.biblioweb.api.model.EmpruntRequest;
+import com.biblioweb.api.model.EmpruntResponse;
 import com.biblioweb.api.model.Livre;
+import com.biblioweb.api.model.Membre;
+import com.biblioweb.api.repository.EmpruntRepository;
+import com.biblioweb.api.repository.LivreRepository;
+import com.biblioweb.api.repository.MembreRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
 
 @Service
+@Transactional(readOnly = true)
 public class EmpruntService {
 
-    private final LivreService livreService;
-    private final MembreService membreService;
-    private final List<Emprunt> emprunts = new ArrayList<>();
-    private final AtomicLong compteur = new AtomicLong();
+    private static final long LIMITE_EMPRUNTS_ACTIFS = 3;
 
-    public EmpruntService(LivreService livreService, MembreService membreService) {
-        this.livreService = livreService;
-        this.membreService = membreService;
+    private final EmpruntRepository empruntRepository;
+    private final LivreRepository livreRepository;
+    private final MembreRepository membreRepository;
+
+    public EmpruntService(
+            EmpruntRepository empruntRepository,
+            LivreRepository livreRepository,
+            MembreRepository membreRepository
+    ) {
+        this.empruntRepository = empruntRepository;
+        this.livreRepository = livreRepository;
+        this.membreRepository = membreRepository;
     }
 
-    public List<Emprunt> trouverTous() {
-        return emprunts;
+    public List<EmpruntResponse> trouverTous() {
+        return empruntRepository.findAll().stream().map(EmpruntResponse::de).toList();
     }
 
-    public Emprunt creer(EmpruntRequest requete) {
-        Livre livre = livreService.trouverParId(requete.livreId())
+    @Transactional
+    public EmpruntResponse creer(EmpruntRequest requete) {
+        Livre livre = livreRepository.findById(requete.livreId())
                 .orElseThrow(() -> new RessourceIntrouvableException("Livre", requete.livreId()));
-
-        membreService.trouverParId(requete.membreId())
+        Membre membre = membreRepository.findById(requete.membreId())
                 .orElseThrow(() -> new RessourceIntrouvableException("Membre", requete.membreId()));
 
-        if (!livre.disponible()) {
-            throw new ConflitMetierException("Le livre " + livre.id() + " est déjà emprunté");
+        if (!livre.isDisponible()) {
+            throw new ConflitMetierException("Le livre " + livre.getId() + " est déjà emprunté");
+        }
+        if (empruntRepository.countByMembre_IdAndDateRetourIsNull(membre.getId())
+                >= LIMITE_EMPRUNTS_ACTIFS) {
+            throw new ConflitMetierException("Le membre " + membre.getId() + " a atteint la limite de 3 emprunts actifs");
         }
 
-        livreService.marquerIndisponible(livre.id());
-        Emprunt emprunt = new Emprunt(
-                compteur.incrementAndGet(),
-                requete.livreId(),
-                requete.membreId(),
-                LocalDate.now()
-        );
-        emprunts.add(emprunt);
-        return emprunt;
+        livre.setDisponible(false);
+        Emprunt emprunt = empruntRepository.save(new Emprunt(livre, membre, LocalDate.now()));
+        return EmpruntResponse.de(emprunt);
+    }
+
+    @Transactional
+    public EmpruntResponse retourner(Long id) {
+        Emprunt emprunt = empruntRepository.findById(id)
+                .orElseThrow(() -> new RessourceIntrouvableException("Emprunt", id));
+        if (emprunt.getDateRetour() != null) {
+            throw new ConflitMetierException("L'emprunt " + id + " a déjà été retourné");
+        }
+
+        emprunt.retourner(LocalDate.now());
+        emprunt.getLivre().setDisponible(true);
+        return EmpruntResponse.de(emprunt);
     }
 }

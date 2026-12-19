@@ -1,198 +1,196 @@
-
 package com.biblioweb.api.service;
 
-// Importation du modèle Livre
-import com.biblioweb.api.model.Livre;
-import com.biblioweb.api.model.StatistiquesLivres;
-import com.biblioweb.api.model.LivreRequest;
+import com.biblioweb.api.exception.ConflitMetierException;
 import com.biblioweb.api.exception.RessourceIntrouvableException;
-
-// Permet à Spring de reconnaître cette classe comme un service
+import com.biblioweb.api.model.Livre;
+import com.biblioweb.api.model.LivreRequest;
+import com.biblioweb.api.model.LivreResponse;
+import com.biblioweb.api.model.PageResponse;
+import com.biblioweb.api.model.StatistiquesLivres;
+import com.biblioweb.api.repository.LivreRepository;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
-// Importation des classes nécessaires
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.Locale;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.Set;
 
-// Indique à Spring que cette classe appartient à la couche métier (Service)
 @Service
+@Transactional(readOnly = true)
 public class LivreService {
 
-    private final AtomicLong compteur = new AtomicLong(13);
+    private static final Set<String> CHAMPS_TRI_AUTORISES = Set.of("titre", "auteur", "annee");
 
-    // Stockage temporaire des livres en mémoire.
-    // ArrayList permet de créer une liste modifiable.
-    // List.of() initialise la liste avec les 13 livres.
-    private final List<Livre> livres = new ArrayList<>(List.of(
+    private final LivreRepository repository;
 
-            // Chaque objet Livre contient :
-            // id, titre, auteur, catégorie, année de publication, disponibilité.
-            new Livre(1L, "Le Petit Prince", "Antoine de Saint-Exupéry", "Littérature", 1943, true),
-            new Livre(2L, "Les Misérables", "Victor Hugo", "Littérature", 1862, false),
-            new Livre(3L, "L'Alchimiste", "Paulo Coelho", "Littérature", 1988, true),
-            new Livre(4L, "Une si longue lettre", "Mariama Bâ", "Littérature", 1979, true),
-            new Livre(5L, "L'Étranger", "Albert Camus", "Littérature", 1942, true),
-            new Livre(6L, "Le Rouge et le Noir", "Stendhal", "Littérature", 1830, true),
-            new Livre(7L, "Germinal", "Émile Zola", "Littérature", 1885, false),
-            new Livre(8L, "Candide", "Voltaire", "Littérature", 1759, true),
-            new Livre(9L, "Les Fleurs du mal", "Charles Baudelaire", "Littérature", 1857, true),
-            new Livre(10L, "La Peste", "Albert Camus", "Littérature", 1947, true),
-            new Livre(11L, "Clean Code", "Robert C. Martin", "Programmation", 2008, true),
-            new Livre(12L, "Python pour les débutants", "John Smith", "Programmation", 2022, true),
-            new Livre(13L, "Architecture des ordinateurs", "Andrew Tanenbaum", "Informatique", 2013, true)
-    ));
-
-    // Méthode qui retourne la liste complète des livres.
-    // List<Livre> signifie que le résultat est une liste d'objets Livre.
-    public List<Livre> trouverTous() {
-        return livres;
+    public LivreService(LivreRepository repository) {
+        this.repository = repository;
     }
 
-    // Recherche un livre à partir de son identifiant.
-    // Optional<Livre> permet de représenter :
-    // - un livre trouvé ;
-    // - l'absence de livre correspondant à cet ID.
-    public Optional<Livre> trouverParId(Long id) {
-
-        // stream() transforme la liste en flux pour effectuer des opérations.
-        return livres.stream()
-
-                // filter() conserve uniquement les livres dont l'ID correspond
-                // à celui reçu en paramètre.
-                .filter(livre -> livre.id().equals(id))
-
-                // findFirst() retourne le premier résultat trouvé.
-                // Il renvoie un Optional vide si aucun livre ne correspond.
-                .findFirst();
-    }
-
-    // Filtre les livres selon deux critères facultatifs :
-    // - titre : recherche partielle dans le titre ;
-    // - disponible : recherche selon la disponibilité.
-    public List<Livre> filtrer(String titre, Boolean disponible) {
-
-        // Au départ, resultat référence la liste complète des livres.
-        List<Livre> resultat = livres;
-
-        // Vérifie si un titre a été fourni et s'il n'est pas vide.
-        if (titre != null && !titre.isBlank()) {
-
-            // Transforme la liste actuelle en flux.
-            resultat = resultat.stream()
-
-                    // Conserve les livres dont le titre contient le texte recherché.
-                    .filter(livre -> livre.titre().toLowerCase(Locale.ROOT)
-
-                            // toLowerCase() rend la comparaison insensible
-                            // aux différences entre majuscules et minuscules.
-                            // contains() vérifie si le titre contient le texte recherché.
-                            .contains(titre.toLowerCase(Locale.ROOT)))
-
-                    // Convertit les résultats du flux en une nouvelle liste.
-                    .toList();
+    public PageResponse<LivreResponse> paginer(
+            String recherche,
+            String titre,
+            String categorie,
+            Boolean disponible,
+            int page,
+            int taille,
+            String tri,
+            List<Long> ids
+    ) {
+        if (page < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Le numéro de page ne peut pas être négatif.");
+        }
+        if (taille < 1 || taille > 50) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La taille de page doit être comprise entre 1 et 50.");
+        }
+        if (tri == null || !CHAMPS_TRI_AUTORISES.contains(tri)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Le champ de tri doit être titre, auteur ou annee.");
         }
 
-        // Vérifie si un critère de disponibilité a été fourni.
-        // null signifie qu'aucun filtre de disponibilité n'est demandé.
-        if (disponible != null) {
-
-            // Filtre les résultats précédents selon la disponibilité.
-            resultat = resultat.stream()
-
-                    // Conserve les livres dont la disponibilité correspond
-                    // à la valeur reçue : true ou false.
-                    .filter(livre -> livre.disponible() == disponible)
-
-                    // Transforme le flux filtré en liste.
-                    .toList();
+        Pageable pageable = PageRequest.of(page, taille, Sort.by(tri));
+        if (ids != null && ids.isEmpty()) {
+            return PageResponse.de(Page.<Livre>empty(pageable).map(LivreResponse::de));
         }
 
-        // Retourne la liste finale après application des filtres.
-        // Si aucun livre ne correspond, la liste retournée est vide.
-        return resultat;
+        Page<Livre> resultat;
+        if (estVide(recherche) && estVide(titre) && estVide(categorie)
+                && disponible == null && ids == null) {
+            resultat = repository.findAll(pageable);
+        } else if (estVide(recherche) && estVide(categorie) && ids == null) {
+            String filtreTitre = normaliser(titre);
+            if (filtreTitre != null && disponible != null) {
+                resultat = repository.findByTitreContainingIgnoreCaseAndDisponible(
+                        filtreTitre, disponible, pageable);
+            } else if (filtreTitre != null) {
+                resultat = repository.findByTitreContainingIgnoreCase(filtreTitre, pageable);
+            } else if (disponible != null) {
+                resultat = repository.findByDisponible(disponible, pageable);
+            } else {
+                resultat = repository.findAll(pageable);
+            }
+        } else {
+            Specification<Livre> criteres = (root, query, builder) -> {
+                List<Predicate> predicates = new ArrayList<>();
+
+                if (!estVide(recherche)) {
+                    String terme = "%" + recherche.trim().toLowerCase(Locale.ROOT) + "%";
+                    predicates.add(builder.or(
+                            builder.like(builder.lower(root.get("titre")), terme),
+                            builder.like(builder.lower(root.get("auteur")), terme)
+                    ));
+                }
+                if (!estVide(titre)) {
+                    predicates.add(builder.like(
+                            builder.lower(root.get("titre")),
+                            "%" + titre.trim().toLowerCase(Locale.ROOT) + "%"
+                    ));
+                }
+                if (!estVide(categorie)) {
+                    predicates.add(builder.equal(root.get("categorie"), categorie.trim()));
+                }
+                if (disponible != null) {
+                    predicates.add(builder.equal(root.get("disponible"), disponible));
+                }
+                if (ids != null) {
+                    predicates.add(root.get("id").in(ids));
+                }
+
+                return builder.and(predicates.toArray(Predicate[]::new));
+            };
+            resultat = repository.findAll(criteres, pageable);
+        }
+
+        return PageResponse.de(resultat.map(LivreResponse::de));
     }
 
-    public long compterDisponibles() {
-        return livres.stream()
-                .filter(Livre::disponible)
-                .count();
+    public List<LivreResponse> trouverTous(String titre, Boolean disponible) {
+        List<Livre> livres;
+        if (titre != null && disponible != null) {
+            livres = repository.findByTitreContainingIgnoreCaseAndDisponible(titre, disponible);
+        } else if (titre != null && !titre.isBlank()) {
+            livres = repository.findByTitreContainingIgnoreCase(titre);
+        } else if (disponible != null) {
+            livres = repository.findByDisponible(disponible);
+        } else {
+            livres = repository.findAll();
+        }
+        return livres.stream().map(LivreResponse::de).toList();
     }
 
-    public long compterEmpruntes() {
-        return livres.stream()
-                .filter(livre -> !livre.disponible())
-                .count();
-    }
-
-    public double calculerAnneeMoyenne() {
-        return livres.stream()
-                .mapToInt(Livre::annee)
-                .average()
-                .orElse(0.0);
+    public LivreResponse trouverParId(Long id) {
+        return LivreResponse.de(chercher(id));
     }
 
     public StatistiquesLivres obtenirStatistiques() {
+        Double moyenne = repository.moyenneAnneePublication();
         return new StatistiquesLivres(
-                livres.size(),
-                (int) compterDisponibles(),
-                (int) compterEmpruntes(),
-                calculerAnneeMoyenne()
+                repository.count(),
+                repository.countByDisponibleTrue(),
+                repository.countByDisponibleFalse(),
+                moyenne == null ? 0.0 : moyenne
         );
     }
 
-    public Livre creer(LivreRequest requete) {
-        String categorie = requete.categorie() == null || requete.categorie().isBlank()
-                ? "Non classé" : requete.categorie();
+    @Transactional
+    public LivreResponse creer(LivreRequest requete) {
+        if (repository.existsByTitreIgnoreCaseAndAuteurIgnoreCase(requete.titre(), requete.auteur())) {
+            throw new ConflitMetierException(
+                    "Ce livre existe déjà : " + requete.titre() + " de " + requete.auteur()
+            );
+        }
         Livre livre = new Livre(
-                compteur.incrementAndGet(),
                 requete.titre(),
                 requete.auteur(),
-                categorie,
+                requete.categorie(),
                 requete.annee(),
                 requete.disponible()
         );
-        livres.add(livre);
-        return livre;
+        return LivreResponse.de(repository.save(livre));
     }
 
-    public Livre modifier(Long id, LivreRequest requete) {
-        Livre existant = trouverParId(id)
-                .orElseThrow(() -> new RessourceIntrouvableException("Livre", id));
-        String categorie = requete.categorie() == null || requete.categorie().isBlank()
-                ? existant.categorie() : requete.categorie();
-        Livre misAJour = new Livre(
-                id,
+    @Transactional
+    public LivreResponse modifier(Long id, LivreRequest requete) {
+        Livre livre = chercher(id);
+        if (repository.existsByTitreIgnoreCaseAndAuteurIgnoreCaseAndIdNot(
+                requete.titre(), requete.auteur(), id)) {
+            throw new ConflitMetierException(
+                    "Ce livre existe déjà : " + requete.titre() + " de " + requete.auteur()
+            );
+        }
+        livre.modifier(
                 requete.titre(),
                 requete.auteur(),
-                categorie,
+                requete.categorie(),
                 requete.annee(),
                 requete.disponible()
         );
-        livres.set(livres.indexOf(existant), misAJour);
-        return misAJour;
+        return LivreResponse.de(livre);
     }
 
+    @Transactional
     public void supprimer(Long id) {
-        Livre existant = trouverParId(id)
-                .orElseThrow(() -> new RessourceIntrouvableException("Livre", id));
-        livres.remove(existant);
+        repository.delete(chercher(id));
     }
 
-    public Livre marquerIndisponible(Long id) {
-        Livre existant = trouverParId(id)
+    private Livre chercher(Long id) {
+        return repository.findById(id)
                 .orElseThrow(() -> new RessourceIntrouvableException("Livre", id));
-        Livre misAJour = new Livre(
-                existant.id(),
-                existant.titre(),
-                existant.auteur(),
-                existant.categorie(),
-                existant.annee(),
-                false
-        );
-        livres.set(livres.indexOf(existant), misAJour);
-        return misAJour;
+    }
+
+    private boolean estVide(String valeur) {
+        return valeur == null || valeur.isBlank();
+    }
+
+    private String normaliser(String valeur) {
+        return estVide(valeur) ? null : valeur.trim();
     }
 }

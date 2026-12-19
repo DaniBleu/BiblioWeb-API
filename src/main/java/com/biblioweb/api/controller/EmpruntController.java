@@ -1,7 +1,7 @@
 package com.biblioweb.api.controller;
 
-import com.biblioweb.api.model.Emprunt;
 import com.biblioweb.api.model.EmpruntRequest;
+import com.biblioweb.api.model.EmpruntResponse;
 import com.biblioweb.api.service.EmpruntService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -28,7 +28,7 @@ public class EmpruntController {
     @GetMapping
     @Operation(summary = "Lister les emprunts")
     @ApiResponse(responseCode = "200", description = "Liste des emprunts")
-    public List<Emprunt> lister() {
+    public List<EmpruntResponse> lister() {
         return service.trouverTous();
     }
 
@@ -38,12 +38,21 @@ public class EmpruntController {
     @ApiResponse(responseCode = "400", description = "Identifiants invalides")
     @ApiResponse(responseCode = "404", description = "Livre ou membre introuvable")
     @ApiResponse(responseCode = "409", description = "Livre déjà emprunté")
-    public ResponseEntity<Emprunt> creer(@Valid @RequestBody EmpruntRequest requete) {
-        Emprunt cree = service.creer(requete);
+    public ResponseEntity<EmpruntResponse> creer(@Valid @RequestBody EmpruntRequest requete) {
+        EmpruntResponse cree = service.creer(requete);
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
                 .buildAndExpand(cree.id())
                 .toUri();
         return ResponseEntity.created(location).body(cree);
+    }
+
+    @PutMapping("/{id}/retour")
+    @Operation(summary = "Enregistrer le retour d'un livre")
+    @ApiResponse(responseCode = "200", description = "Livre retourné")
+    @ApiResponse(responseCode = "404", description = "Emprunt introuvable")
+    @ApiResponse(responseCode = "409", description = "Emprunt déjà retourné")
+    public EmpruntResponse retourner(@PathVariable Long id) {
+        return service.retourner(id);
     }
 }

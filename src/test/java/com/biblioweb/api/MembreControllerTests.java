@@ -95,6 +95,13 @@ class MembreControllerTests {
     }
 
     @Test
+    void shouldSearchMembersByPartialNameWithoutCaseSensitivity() throws Exception {
+        mockMvc.perform(get("/api/membres").param("nom", "MARIE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].nom").value("Marie Martin"));
+    }
+
+    @Test
     void shouldExposeMemberOperationsInOpenApi() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())

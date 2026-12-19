@@ -1,8 +1,8 @@
 package com.biblioweb.api.model;
 
 public record StatistiquesLivres(
-        int nombreTotal,
-        int nombreDisponibles,
-        int nombreEmpruntes,
+        long nombreTotal,
+        long nombreDisponibles,
+        long nombreEmpruntes,
         double anneeMoyennePublication
 ) { }
